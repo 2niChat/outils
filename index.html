@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0B0E14">
+<title>Outils</title>
+<style>
+:root{--ink:#0B0E14;--panel:#131822;--line:#212A3A;--amber:#FFA31A;--text:#E8EAF0;--muted:#79839A;
+--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;--mono:ui-monospace,"Roboto Mono",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--text);font-family:var(--sans);padding:0 0 60px}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+header{padding:34px 0 20px;border-bottom:1px solid var(--line);margin-bottom:22px}
+h1{font:600 15px/1 var(--sans);letter-spacing:.22em;text-transform:uppercase;margin:0}
+header p{font:400 13px/1.6 var(--sans);color:var(--muted);margin:12px 0 0}
+a.tool{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit;
+background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+a.tool img{width:46px;height:46px;border-radius:11px;flex:0 0 auto}
+.tool b{display:block;font:600 15px/1.2 var(--sans)}
+.tool span{display:block;font:400 12px/1.5 var(--sans);color:var(--muted);margin-top:5px}
+.tool em{font-style:normal;color:var(--amber);font-size:22px;line-height:1}
+.tip{font:400 12px/1.7 var(--sans);color:var(--muted);border-left:2px solid #6B4712;padding-left:13px;margin-top:26px}
+.tip b{color:#A9B3C6}
+code{font-family:var(--mono);font-size:11.5px;color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Outils</h1>
+    <p>Applications autonomes, installables sur l'écran d'accueil et utilisables sans réseau.</p>
+  </header>
+
+  <a class="tool" href="batterie/">
+    <img src="batterie/icon-192.png" alt="">
+    <div class="tool">
+      <b>Suivi de décharge batterie</b>
+      <span>Tension, état de charge et autonomie restante · 12 V</span>
+    </div>
+    <em>›</em>
+  </a>
+
+  <p class="tip"><b>Installer :</b> ouvre un outil dans Chrome, puis <code>⋮ → Installer l'application</code>. L'icône se pose sur l'écran d'accueil et l'app s'ouvre en plein écran, sans barre d'adresse.</p>
+</div>
+</body>
+</html>

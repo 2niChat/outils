@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0E14">
+<title>Suivi batterie</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Suivi de decharge de batterie 12 V, hors ligne.">
+<style>
+:root{
+  --ink:#0B0E14;
+  --panel:#131822;
+  --panel-2:#0F141D;
+  --line:#212A3A;
+  --amber:#FFA31A;
+  --amber-dim:#6B4712;
+  --red:#FF3B2F;
+  --green:#35D07F;
+  --cyan:#4FC3F7;
+  --text:#E8EAF0;
+  --muted:#79839A;
+  --mono:ui-monospace,"SF Mono","Roboto Mono",Menlo,Consolas,monospace;
+  --sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--ink);
+  color:var(--text);
+  font-family:var(--sans);
+  -webkit-text-size-adjust:100%;
+  padding:0 0 48px;
+}
+.wrap{max-width:560px;margin:0 auto;padding:0 14px}
+
+/* ---- en-tête / telltale ---- */
+header{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 0 10px;
+  border-bottom:1px solid var(--line);
+  margin-bottom:16px;
+}
+.telltale{
+  width:34px;height:24px;flex:0 0 auto;
+  border:2.5px solid var(--muted);border-radius:3px;
+  position:relative;
+  color:var(--muted);
+  transition:color .3s,border-color .3s,filter .3s;
+}
+.telltale::before,.telltale::after{
+  content:"";position:absolute;top:-6px;height:4px;width:7px;
+  background:currentColor;border-radius:1px;
+}
+.telltale::before{left:4px}
+.telltale::after{right:4px}
+.telltale span{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:space-around;
+  font:700 13px/1 var(--sans);padding:0 4px;
+}
+.telltale.on{color:var(--red);border-color:var(--red);filter:drop-shadow(0 0 8px rgba(255,59,47,.55))}
+.telltale.warn{color:var(--amber);border-color:var(--amber);filter:drop-shadow(0 0 8px rgba(255,163,26,.45))}
+.title{font:600 13px/1.25 var(--sans);letter-spacing:.16em;text-transform:uppercase}
+.title small{display:block;color:var(--muted);letter-spacing:.08em;font-weight:400;font-size:11px;margin-top:3px;text-transform:none}
+
+/* ---- bloc jauge ---- */
+.gauge-card{
+  background:radial-gradient(120% 90% at 50% 0%,#1A2231 0%,var(--panel-2) 70%);
+  border:1px solid var(--line);border-radius:16px;
+  padding:6px 10px 14px;text-align:center;
+}
+svg.gauge{width:100%;height:auto;display:block;max-width:340px;margin:0 auto}
+.needle{transition:transform .9s cubic-bezier(.22,1.4,.36,1);transform-origin:150px 150px}
+.readout{margin-top:-6px}
+.volts{
+  font:600 46px/1 var(--mono);letter-spacing:-.02em;
+  color:var(--amber);text-shadow:0 0 22px rgba(255,163,26,.35);
+  font-variant-numeric:tabular-nums;
+}
+.volts u{text-decoration:none;font-size:20px;margin-left:3px;color:var(--amber-dim)}
+.soc{margin-top:6px;font:500 13px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.soc b{color:var(--text);font-weight:600}
+.stamp{margin-top:8px;font:400 11px/1 var(--mono);color:var(--muted)}
+
+/* ---- panneau autonomie ---- */
+.range{
+  margin-top:12px;background:var(--panel);border:1px solid var(--line);
+  border-radius:16px;padding:16px;
+}
+.eyebrow{font:600 10px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--muted)}
+.big{font:600 38px/1.05 var(--mono);margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.big.ok{color:var(--green)} .big.warn{color:var(--amber)} .big.bad{color:var(--red)} .big.none{color:var(--muted);font-size:19px;line-height:1.35}
+.sub{font:400 12px/1.5 var(--sans);color:var(--muted)}
+.bar{height:8px;background:#0A0E15;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin:14px 0 12px}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .8s ease,background .4s}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:14px}
+.stat{background:var(--panel-2);padding:11px 12px}
+.stat dt{font:600 9.5px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.stat dd{margin:0;font:500 17px/1 var(--mono);font-variant-numeric:tabular-nums}
+
+/* ---- sections ---- */
+section{margin-top:26px}
+h2{font:600 11px/1 var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;display:flex;align-items:center;gap:10px}
+h2::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ---- formulaire ---- */
+.form{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.field{margin-bottom:13px}
+.field:last-of-type{margin-bottom:0}
+label{display:block;font:500 11px/1 var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:7px}
+label em{font-style:normal;text-transform:none;letter-spacing:0;font-size:11px;color:#5C6577}
+input[type=text],input[type=number],input[type=datetime-local]{
+  width:100%;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;
+  color:var(--text);font:500 19px/1 var(--mono);padding:13px 12px;
+  font-variant-numeric:tabular-nums;
+}
+input:focus-visible,button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{
+  width:100%;margin-top:14px;padding:15px;border-radius:11px;border:none;
+  background:var(--amber);color:#12161F;font:700 14px/1 var(--sans);letter-spacing:.06em;
+  text-transform:uppercase;cursor:pointer;
+}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text);font-weight:600}
+.hint{font:400 11.5px/1.55 var(--sans);color:var(--muted);margin-top:11px}
+
+/* ---- graphe ---- */
+.chart-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 10px 10px}
+svg.chart{width:100%;height:auto;display:block}
+.legend{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:8px;font:400 11px/1 var(--sans);color:var(--muted)}
+.legend i{display:inline-block;width:16px;height:2px;vertical-align:middle;margin-right:6px}
+
+/* ---- journal ---- */
+.log{border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;padding:12px 13px;background:var(--panel);border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:none}
+.item .when{flex:1;min-width:0}
+.item .when b{display:block;font:500 13px/1.3 var(--mono);font-variant-numeric:tabular-nums}
+.item .when span{display:block;font:400 11px/1.4 var(--sans);color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .val{text-align:right;font:600 18px/1 var(--mono);font-variant-numeric:tabular-nums;color:var(--amber)}
+.item .val span{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:5px}
+.del{background:none;border:none;color:#4A5468;font-size:22px;line-height:1;padding:4px 2px 4px 6px;cursor:pointer}
+.del:active{color:var(--red)}
+.empty{background:var(--panel);padding:26px 18px;text-align:center;font:400 13px/1.6 var(--sans);color:var(--muted)}
+
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tools .btn{margin-top:0}
+.note{font:400 11.5px/1.6 var(--sans);color:var(--muted);margin-top:14px;border-left:2px solid var(--amber-dim);padding-left:12px}
+.note b{color:#A9B3C6;font-weight:600}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="telltale" id="tell"><span>+&minus;</span></div>
+  <div class="title">Suivi de décharge<small>Norauto BN540A · 12 V · 60 Ah · sans alternateur</small></div>
+</header>
+
+<div class="gauge-card">
+  <svg class="gauge" viewBox="0 0 300 208" role="img" aria-label="Voltmètre">
+    <g id="zones"></g>
+    <g id="ticks"></g>
+    <g class="needle" id="needle">
+      <line x1="150" y1="150" x2="150" y2="58" stroke="#FF3B2F" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="150" y1="150" x2="150" y2="163" stroke="#FF3B2F" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <circle cx="150" cy="150" r="9" fill="#1A2231" stroke="#3A4558" stroke-width="1.5"/>
+    <circle cx="150" cy="150" r="2.5" fill="#5C6577"/>
+  </svg>
+  <div class="readout">
+    <div class="volts" id="vNow">—<u>V</u></div>
+    <div class="soc">Charge&nbsp;: <b id="socNow">—</b> · au repos</div>
+    <div class="stamp" id="stamp">Aucune mesure enregistrée</div>
+  </div>
+</div>
+
+<div class="range">
+  <div class="eyebrow">Autonomie restante · moteur tournant</div>
+  <div class="big none" id="autonomy">En attente de 2 mesures espacées par du roulage</div>
+  <div class="sub" id="autonomySub">L'estimation démarre dès la deuxième mesure.</div>
+  <div class="bar"><i id="bar" style="width:0%;background:var(--muted)"></i></div>
+  <dl class="stats">
+    <div class="stat"><dt>Conso / h de roulage</dt><dd id="rate">—</dd></div>
+    <div class="stat"><dt>Courant estimé</dt><dd id="amps">—</dd></div>
+    <div class="stat"><dt>Roulage cumulé</dt><dd id="cum">—</dd></div>
+    <div class="stat"><dt>Fiabilité (R²)</dt><dd id="r2">—</dd></div>
+  </dl>
+</div>
+
+<section>
+  <h2>Nouvelle mesure</h2>
+  <div class="form">
+    <div class="field">
+      <label for="fWhen">Date et heure</label>
+      <input type="datetime-local" id="fWhen">
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fRest">Repos <em>(V)</em></label>
+        <input type="text" id="fRest" inputmode="decimal" placeholder="12,45">
+      </div>
+      <div class="field">
+        <label for="fRun">Moteur <em>(V)</em></label>
+        <input type="text" id="fRun" inputmode="decimal" placeholder="12,10">
+      </div>
+    </div>
+    <div class="field">
+      <label for="fMin">Minutes moteur depuis la mesure précédente</label>
+      <input type="text" id="fMin" inputmode="numeric" placeholder="0">
+    </div>
+    <div class="field">
+      <label for="fNote">Contexte <em>(phares, clim, ventilo…)</em></label>
+      <input type="text" id="fNote" placeholder="Trajet Douvaine, phares allumés">
+    </div>
+    <button class="btn" id="add">Enregistrer la mesure</button>
+    <p class="hint">La tension au repos se mesure contact coupé, idéalement 10 à 20 min après l'arrêt. Juste après une recharge, allume les phares 30 s pour purger la charge de surface, sinon la tension est flatteuse.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Courbe de décharge</h2>
+  <div class="chart-card">
+    <svg class="chart" id="chart" viewBox="0 0 340 200" role="img" aria-label="Courbe de décharge"></svg>
+    <div class="legend">
+      <span><i style="background:var(--amber)"></i>Repos</span>
+      <span><i style="background:var(--cyan)"></i>Moteur tournant</span>
+      <span><i style="background:var(--red);height:0;border-top:2px dashed var(--red)"></i>Projection</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Journal</h2>
+  <div class="log" id="log"><div class="empty">Rien pour l'instant.<br>Fais une première mesure batterie rebranchée, contact coupé.</div></div>
+</section>
+
+<section>
+  <h2>Réglages et sauvegarde</h2>
+  <div class="form">
+    <div class="row">
+      <div class="field">
+        <label for="fCap">Capacité <em>(Ah)</em></label>
+        <input type="text" id="fCap" inputmode="decimal" value="60">
+      </div>
+      <div class="field">
+        <label for="fFloor">Seuil d'alerte <em>(%)</em></label>
+        <input type="text" id="fFloor" inputmode="numeric" value="35">
+      </div>
+    </div>
+    <p class="hint" style="margin:2px 0 14px">Le seuil est le plancher à ne pas franchir pour garder de quoi redémarrer. 35 % ≈ 12,0 V au repos, ce qui laisse encore une marge honnête pour lancer le démarreur.</p>
+    <div class="tools">
+      <button class="btn ghost" id="exp">Exporter en JSON</button>
+      <button class="btn ghost" id="imp">Importer un JSON</button>
+    </div>
+    <input type="file" id="file" accept=".json,application/json" style="display:none">
+    <p class="note"><b>Sauvegarde&nbsp;:</b> les mesures restent sur cet appareil. Exporte le JSON de temps en temps, c'est le seul filet de sécurité si tu vides le cache ou changes de navigateur.</p>
+  </div>
+  <p style="text-align:center;font:400 10.5px/1 var(--sans);letter-spacing:.14em;text-transform:uppercase;color:#4A5468;margin:22px 0 0">Suivi de décharge · v2.0 · hors ligne</p>
+</section>
+
+</div>
+
+<script>
+"use strict";
+const KEY = "batt-monitor-qashqai-v1";
+const V_MIN = 10.5, V_MAX = 15.0, A_START = 205, A_END = -25;
+
+/* Table tension au repos -> état de charge, plomb-acide 12 V ~20 °C */
+const SOC_TABLE = [
+  [11.31,0],[11.58,10],[11.75,20],[11.90,30],[12.06,40],
+  [12.20,50],[12.32,60],[12.42,70],[12.50,80],[12.62,90],[12.73,100]
+];
+
+let state = { entries: [], capacity: 60, floor: 35 };
+
+/* ---------- persistance ---------- */
+async function load(){
+  let raw = null;
+  try { if (window.storage) { const r = await window.storage.get(KEY); raw = r && r.value; } } catch(e){}
+  if (!raw) { try { raw = window.localStorage.getItem(KEY); } catch(e){} }
+  if (raw) { try { Object.assign(state, JSON.parse(raw)); } catch(e){} }
+}
+async function save(){
+  const raw = JSON.stringify(state);
+  try { if (window.storage) await window.storage.set(KEY, raw); } catch(e){}
+  try { window.localStorage.setItem(KEY, raw); } catch(e){}
+}
+
+/* ---------- utilitaires ---------- */
+const num = v => { const n = parseFloat(String(v).replace(",", ".").trim()); return isFinite(n) ? n : null; };
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+
+function soc(v){
+  if (v == null) return null;
+  const t = SOC_TABLE;
+  if (v <= t[0][0]) return 0;
+  if (v >= t[t.length-1][0]) return 100;
+  for (let i=0;i<t.length-1;i++){
+    if (v >= t[i][0] && v <= t[i+1][0]){
+      const f = (v - t[i][0]) / (t[i+1][0] - t[i][0]);
+      return t[i][1] + f * (t[i+1][1] - t[i][1]);
+    }
+  }
+  return null;
+}
+function socToV(p){
+  const t = SOC_TABLE;
+  p = clamp(p,0,100);
+  for (let i=0;i<t.length-1;i++){
+    if (p >= t[i][1] && p <= t[i+1][1]){
+      const f = (p - t[i][1]) / (t[i+1][1] - t[i][1]);
+      return t[i][0] + f * (t[i+1][0] - t[i][0]);
+    }
+  }
+  return t[t.length-1][0];
+}
+function fmtDur(min){
+  if (!isFinite(min) || min < 0) return "—";
+  if (min < 90) return Math.round(min) + " min";
+  const h = Math.floor(min/60), m = Math.round(min%60);
+  return h + " h " + String(m).padStart(2,"0");
+}
+function fmtWhen(iso){
+  const d = new Date(iso);
+  return d.toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"}) + " · " +
+         d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+}
+function nowLocalInput(){
+  const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0,16);
+}
+
+/* ---------- jauge ---------- */
+const ang = v => A_START + (clamp(v,V_MIN,V_MAX) - V_MIN)/(V_MAX - V_MIN) * (A_END - A_START);
+const pt = (r,a) => [150 + r*Math.cos(a*Math.PI/180), 150 - r*Math.sin(a*Math.PI/180)];
+function arc(v1,v2,r){
+  const [x1,y1] = pt(r,ang(v1)), [x2,y2] = pt(r,ang(v2));
+  const large = Math.abs(ang(v1)-ang(v2)) > 180 ? 1 : 0;
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+function buildGauge(){
+  const zones = [[10.5,11.75,"#FF3B2F"],[11.75,12.20,"#FF6B2F"],[12.20,12.45,"#FFA31A"],[12.45,12.95,"#35D07F"],[12.95,15.0,"#4FC3F7"]];
+  document.getElementById("zones").innerHTML = zones.map(z =>
+    `<path d="${arc(z[0],z[1],118)}" fill="none" stroke="${z[2]}" stroke-width="9" opacity=".9"/>`).join("");
+  let t = "";
+  for (let v = 10.5; v <= 15.001; v += 0.5){
+    const major = Math.abs(v - Math.round(v)) < 0.01;
+    const a = ang(v);
+    const [x1,y1] = pt(major?108:110, a), [x2,y2] = pt(major?98:103, a);
+    t += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${major?"#8892A6":"#3A4558"}" stroke-width="${major?2:1.2}"/>`;
+    if (major){
+      const [tx,ty] = pt(84, a);
+      t += `<text x="${tx.toFixed(1)}" y="${(ty+4).toFixed(1)}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" fill="#79839A">${v}</text>`;
+    }
+  }
+  document.getElementById("ticks").innerHTML = t;
+}
+function setNeedle(v){
+  const a = (v == null) ? ang(V_MIN) : ang(v);
+  document.getElementById("needle").style.transform = `rotate(${(90 - a).toFixed(2)}deg)`;
+}
+
+/* ---------- calculs ---------- */
+function computed(){
+  const e = state.entries.slice().sort((a,b) => new Date(a.when) - new Date(b.when));
+  let cum = 0;
+  const pts = e.map(x => {
+    cum += (x.min || 0);
+    return { ...x, cum, soc: soc(x.rest) };
+  });
+  return pts;
+}
+function regress(pts){
+  const d = pts.filter(p => p.soc != null);
+  if (d.length < 2) return null;
+  const spread = d[d.length-1].cum - d[0].cum;
+  const useRun = spread >= 5;
+  const xs = d.map(p => useRun ? p.cum : (new Date(p.when) - new Date(d[0].when))/60000);
+  const ys = d.map(p => p.soc);
+  const n = xs.length;
+  const mx = xs.reduce((a,b)=>a+b,0)/n, my = ys.reduce((a,b)=>a+b,0)/n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i=0;i<n;i++){ sxy += (xs[i]-mx)*(ys[i]-my); sxx += (xs[i]-mx)**2; syy += (ys[i]-my)**2; }
+  if (sxx === 0) return null;
+  const slope = sxy/sxx;                       // % par minute
+  const r2 = syy === 0 ? 1 : clamp((sxy*sxy)/(sxx*syy),0,1);
+  return { slope, r2, useRun, n, spread };
+}
+
+/* ---------- rendu ---------- */
+function render(){
+  const pts = computed();
+  const last = pts[pts.length-1];
+  const tell = document.getElementById("tell");
+
+  /* jauge + lecture */
+  if (last){
+    const v = last.rest;
+    document.getElementById("vNow").innerHTML = v.toFixed(2).replace(".",",") + '<u>V</u>';
+    document.getElementById("socNow").textContent = Math.round(last.soc) + " %";
+    document.getElementById("stamp").textContent = fmtWhen(last.when) + (last.note ? " · " + last.note : "");
+    setNeedle(v);
+    tell.className = "telltale " + (last.soc <= state.floor ? "on" : (last.soc <= state.floor + 15 ? "warn" : ""));
+  } else {
+    document.getElementById("vNow").innerHTML = '—<u>V</u>';
+    document.getElementById("socNow").textContent = "—";
+    document.getElementById("stamp").textContent = "Aucune mesure enregistrée";
+    setNeedle(null);
+    tell.className = "telltale";
+  }
+
+  /* autonomie */
+  const reg = regress(pts);
+  const aEl = document.getElementById("autonomy"), sEl = document.getElementById("autonomySub");
+  const bar = document.getElementById("bar");
+
+  if (last){
+    const pct = clamp((last.soc - state.floor) / (100 - state.floor) * 100, 0, 100);
+    bar.style.width = pct + "%";
+    bar.style.background = last.soc <= state.floor ? "var(--red)" : (last.soc <= state.floor+15 ? "var(--amber)" : "var(--green)");
+  } else { bar.style.width = "0%"; bar.style.background = "var(--muted)"; }
+
+  if (reg && reg.slope < -0.0005){
+    const perMin = -reg.slope;                               // % / min
+    const left = Math.max(0, (last.soc - state.floor) / perMin);
+    aEl.textContent = fmtDur(left);
+    aEl.className = "big " + (left < 30 ? "bad" : left < 90 ? "warn" : "ok");
+    sEl.textContent = reg.useRun
+      ? `avant d'atteindre ${state.floor} % (${socToV(state.floor).toFixed(2).replace(".",",")} V), en cumul moteur tournant`
+      : `avant ${state.floor} % — tendance calculée sur le temps écoulé, pas sur le roulage`;
+    const perHour = perMin * 60;
+    document.getElementById("rate").textContent = "−" + perHour.toFixed(1).replace(".",",") + " %";
+    document.getElementById("amps").textContent = (perHour/100 * state.capacity).toFixed(1).replace(".",",") + " A";
+    document.getElementById("r2").textContent = reg.r2.toFixed(2).replace(".",",");
+  } else {
+    aEl.className = "big none";
+    aEl.textContent = pts.length < 2
+      ? "En attente d'une deuxième mesure"
+      : (reg ? "Pas encore de décharge nette mesurable" : "Données insuffisantes");
+    sEl.textContent = pts.length < 2
+      ? "Roule un peu, puis remesure au repos après 10 min d'arrêt."
+      : "L'écart entre deux mesures est trop faible ou dans le bruit. Laisse tourner davantage avant de remesurer.";
+    document.getElementById("rate").textContent = "—";
+    document.getElementById("amps").textContent = "—";
+    document.getElementById("r2").textContent = "—";
+  }
+  const totalRun = pts.length ? pts[pts.length-1].cum : 0;
+  document.getElementById("cum").textContent = totalRun ? fmtDur(totalRun) : "—";
+
+  drawChart(pts, reg);
+  drawLog(pts);
+}
+
+function drawChart(pts, reg){
+  const svg = document.getElementById("chart");
+  if (pts.length === 0){
+    svg.innerHTML = '<text x="170" y="100" text-anchor="middle" font-family="Helvetica,Arial" font-size="12" fill="#79839A">La courbe apparaîtra à la première mesure</text>';
+    return;
+  }
+  const L=38, R=10, T=14, B=30, W=340, H=200;
+  const t0 = new Date(pts[0].when).getTime();
+  const xsMin = pts.map(p => (new Date(p.when).getTime() - t0)/60000);
+  let vals = pts.map(p => p.rest).concat(pts.filter(p=>p.run!=null).map(p=>p.run));
+  let vLo = Math.min(...vals) - 0.15, vHi = Math.max(...vals) + 0.15;
+  const floorV = socToV(state.floor);
+  vLo = Math.min(vLo, floorV - 0.1);
+  if (vHi - vLo < 0.5){ const c=(vHi+vLo)/2; vLo=c-0.25; vHi=c+0.25; }
+
+  /* projection horizontale : jusqu'à quand ? */
+  let xMax = Math.max(...xsMin, 1);
+  let proj = null;
+  if (reg && reg.slope < -0.0005 && reg.useRun){
+    const perMin = -reg.slope;
+    const lastP = pts[pts.length-1];
+    const minsLeft = (lastP.soc - state.floor)/perMin;
+    // roulage -> temps réel approximé par le ratio observé
+    const elapsed = xsMin[xsMin.length-1] || 1;
+    const ratio = lastP.cum > 0 ? elapsed/lastP.cum : 1;
+    proj = { x: xsMin[xsMin.length-1] + minsLeft*ratio, v: floorV };
+    xMax = Math.max(xMax, proj.x);
+  }
+  const X = m => L + (m/xMax) * (W-L-R);
+  const Y = v => T + (1 - (v - vLo)/(vHi - vLo)) * (H-T-B);
+
+  let s = "";
+  /* grille tension */
+  for (let g = Math.ceil(vLo*10)/10; g <= vHi; g += 0.2){
+    const y = Y(g);
+    if (y < T || y > H-B) continue;
+    s += `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W-R}" y2="${y.toFixed(1)}" stroke="#1B2331" stroke-width="1"/>`;
+    s += `<text x="${L-6}" y="${(y+3.5).toFixed(1)}" text-anchor="end" font-family="ui-monospace,monospace" font-size="9" fill="#5C6577">${g.toFixed(1).replace(".",",")}</text>`;
+  }
+  /* seuil */
+  const yF = Y(floorV);
+  if (yF > T && yF < H-B){
+    s += `<line x1="${L}" y1="${yF.toFixed(1)}" x2="${W-R}" y2="${yF.toFixed(1)}" stroke="#FF3B2F" stroke-width="1.2" stroke-dasharray="2 3" opacity=".8"/>`;
+    s += `<text x="${W-R}" y="${(yF-5).toFixed(1)}" text-anchor="end" font-family="Helvetica,Arial" font-size="9" fill="#FF3B2F">seuil ${state.floor} %</text>`;
+  }
+  /* axe X : heures */
+  const stepH = xMax > 720 ? 240 : xMax > 240 ? 120 : 60;
+  for (let m = 0; m <= xMax; m += stepH){
+    const x = X(m);
+    s += `<line x1="${x.toFixed(1)}" y1="${H-B}" x2="${x.toFixed(1)}" y2="${H-B+4}" stroke="#3A4558" stroke-width="1"/>`;
+    s += `<text x="${x.toFixed(1)}" y="${H-B+16}" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="#5C6577">${m===0?"0":"+"+Math.round(m/60)+"h"}</text>`;
+  }
+
+  /* série repos */
+  const dRest = pts.map((p,i) => `${i?"L":"M"}${X(xsMin[i]).toFixed(1)} ${Y(p.rest).toFixed(1)}`).join(" ");
+  s += `<path d="${dRest}" fill="none" stroke="#FFA31A" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  /* série moteur */
+  const runPts = pts.map((p,i)=>({p,i})).filter(o => o.p.run != null);
+  if (runPts.length > 1){
+    const dRun = runPts.map((o,k) => `${k?"L":"M"}${X(xsMin[o.i]).toFixed(1)} ${Y(o.p.run).toFixed(1)}`).join(" ");
+    s += `<path d="${dRun}" fill="none" stroke="#4FC3F7" stroke-width="1.8" stroke-dasharray="5 3" stroke-linejoin="round"/>`;
+  }
+  runPts.forEach(o => { s += `<circle cx="${X(xsMin[o.i]).toFixed(1)}" cy="${Y(o.p.run).toFixed(1)}" r="2.6" fill="#4FC3F7"/>`; });
+  pts.forEach((p,i) => { s += `<circle cx="${X(xsMin[i]).toFixed(1)}" cy="${Y(p.rest).toFixed(1)}" r="3.4" fill="#0F141D" stroke="#FFA31A" stroke-width="2"/>`; });
+
+  /* projection */
+  if (proj){
+    const li = pts.length-1;
+    s += `<path d="M${X(xsMin[li]).toFixed(1)} ${Y(pts[li].rest).toFixed(1)} L${X(proj.x).toFixed(1)} ${Y(proj.v).toFixed(1)}" fill="none" stroke="#FF3B2F" stroke-width="1.8" stroke-dasharray="4 4" opacity=".85"/>`;
+    s += `<circle cx="${X(proj.x).toFixed(1)}" cy="${Y(proj.v).toFixed(1)}" r="3.5" fill="#FF3B2F"/>`;
+  }
+  svg.innerHTML = s;
+}
+
+function drawLog(pts){
+  const el = document.getElementById("log");
+  if (!pts.length){
+    el.innerHTML = "<div class=\"empty\">Rien pour l\u2019instant.<br>Fais une première mesure batterie rebranchée, contact coupé.</div>";
+    return;
+  }
+  el.innerHTML = pts.slice().reverse().map((p) => {
+    const bits = [];
+    if (p.run != null) bits.push("moteur " + p.run.toFixed(2).replace(".",",") + " V");
+    if (p.min) bits.push(fmtDur(p.min) + " de roulage");
+    if (p.note) bits.push(p.note);
+    return `<div class="item">
+      <div class="when"><b>${fmtWhen(p.when)}</b><span>${bits.join(" · ") || "—"}</span></div>
+      <div class="val">${p.rest.toFixed(2).replace(".",",")}<span>${Math.round(p.soc)} %</span></div>
+      <button class="del" data-id="${p.id}" aria-label="Supprimer">×</button>
+    </div>`;
+  }).join("");
+  el.querySelectorAll(".del").forEach(b => b.onclick = async () => {
+    state.entries = state.entries.filter(x => x.id !== b.dataset.id);
+    await save(); render();
+  });
+}
+
+/* ---------- interactions ---------- */
+document.getElementById("add").onclick = async () => {
+  const rest = num(document.getElementById("fRest").value);
+  if (rest == null || rest < 5 || rest > 20){
+    document.getElementById("fRest").focus();
+    document.getElementById("fRest").style.borderColor = "#FF3B2F";
+    setTimeout(()=>{document.getElementById("fRest").style.borderColor="";},1600);
+    return;
+  }
+  const whenRaw = document.getElementById("fWhen").value;
+  state.entries.push({
+    id: String(Date.now()) + Math.random().toString(36).slice(2,6),
+    when: (whenRaw ? new Date(whenRaw) : new Date()).toISOString(),
+    rest,
+    run: num(document.getElementById("fRun").value),
+    min: num(document.getElementById("fMin").value) || 0,
+    note: document.getElementById("fNote").value.trim()
+  });
+  await save();
+  document.getElementById("fRest").value = "";
+  document.getElementById("fRun").value = "";
+  document.getElementById("fMin").value = "";
+  document.getElementById("fNote").value = "";
+  document.getElementById("fWhen").value = nowLocalInput();
+  render();
+  const card = document.querySelector(".gauge-card");
+  if (card && card.scrollIntoView) card.scrollIntoView({behavior:"smooth",block:"start"});
+};
+
+document.getElementById("fCap").onchange = async e => { state.capacity = num(e.target.value) || 60; await save(); render(); };
+document.getElementById("fFloor").onchange = async e => { state.floor = clamp(num(e.target.value) || 35, 5, 90); e.target.value = state.floor; await save(); render(); };
+
+document.getElementById("exp").onclick = () => {
+  const blob = new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "suivi-batterie-" + new Date().toISOString().slice(0,10) + ".json";
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+};
+document.getElementById("imp").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = async () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (Array.isArray(d.entries)) { Object.assign(state, d); await save(); syncSettings(); render(); }
+    } catch(err){}
+  };
+  r.readAsText(f);
+};
+
+function syncSettings(){
+  document.getElementById("fCap").value = state.capacity;
+  document.getElementById("fFloor").value = state.floor;
+}
+
+/* ---------- démarrage ---------- */
+(async function init(){
+  buildGauge();
+  document.getElementById("fWhen").value = nowLocalInput();
+  await load();
+  syncSettings();
+  /* test des témoins, comme quand on met le contact */
+  const tell = document.getElementById("tell");
+  tell.className = "telltale on";
+  setTimeout(render, 850);
+})();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function (e) { console.log("SW:", e); });
+  });
+}
+</script>
+</body>
+</html>
